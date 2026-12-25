@@ -1,0 +1,53 @@
+name: Vibe chat on Windows and macOS (fork only)
+on:
+  push:
+    branches: [test/vibe-os-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global checkout.workers 0 && git config --global core.longpaths true
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Install Vibe and the browser
+        run: |
+          python -m pip install --quiet uv || python3 -m pip install --quiet --break-system-packages uv
+          UV_TOOL_BIN_DIR="$PWD/../vibe-bin" uv tool install --python 3.12 mistral-vibe==3.2.9 || UV_TOOL_BIN_DIR="$PWD/../vibe-bin" python3 -m uv tool install --python 3.12 mistral-vibe==3.2.9
+          ls ../vibe-bin
+          node node_modules/playwright/cli.js install chromium
+      - name: Build
+        run: |
+          node config/scripts/cli-build/build-cli.mjs
+          pnpm run build:web
+          pnpm run build:mobile-web
+          pnpm run build:orcad
+      - name: Check
+        run: node vibe-os-check.mjs . ../vibe-bin ../vibe-work
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: ../vibe-work/shots
+          if-no-files-found: ignore
