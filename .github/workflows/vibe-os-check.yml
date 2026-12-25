@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-15]
+        os: [windows-2022, windows-2025, macos-14, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -43,6 +43,23 @@ jobs:
           pnpm run build:web
           pnpm run build:mobile-web
           pnpm run build:orcad
+      - name: Reproduce Vibe's own Windows race
+        if: runner.os == 'Windows'
+        run: |
+          cat > race.py <<'PY'
+          import hashlib, tempfile
+          from pathlib import Path
+          from mistralai_vibe_local_harness.vibe.plugins import _store as s
+          store = s.PluginPackageStore(Path(tempfile.mkdtemp()))
+          digest = hashlib.sha256(b"x").hexdigest(); final = store._blob_path(digest)
+          def write(p, lose):
+              p.write_bytes(b"x")
+              if lose: store._publish(final, lambda q: write(q, False), s._BLOB_MODE)
+          try:
+              store._publish(final, lambda p: write(p, True), s._BLOB_MODE); print("RACE ok")
+          except PermissionError as e: print("RACE PermissionError", e)
+          PY
+          "$(cd "$(python -m uv tool dir)" && pwd)/mistral-vibe/Scripts/python.exe" race.py || true
       - name: Check
         run: node vibe-os-check.mjs . ../vibe-bin "$RUNNER_TEMP/vibe-work"
       - uses: actions/upload-artifact@v7
