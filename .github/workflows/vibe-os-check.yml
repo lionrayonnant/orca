@@ -44,10 +44,10 @@ jobs:
           pnpm run build:mobile-web
           pnpm run build:orcad
       - name: Check
-        run: node vibe-os-check.mjs . ../vibe-bin ../vibe-work
+        run: node vibe-os-check.mjs . ../vibe-bin "$RUNNER_TEMP/vibe-work"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: shots-${{ matrix.os }}
-          path: ../vibe-work/shots
+          path: ${{ runner.temp }}/vibe-work/shots
           if-no-files-found: ignore
